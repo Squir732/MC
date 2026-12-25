@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Selamat Natal</title>
+  <meta name="description" content="Kartu ucapan Natal animasi kembang api, pohon Natal bercahaya, dan ucapan yang diketik perlahan">
+  
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: radial-gradient(ellipse at 50% 100%, #12285a, #050b1f 70%);
+      overflow: hidden;
+      color-scheme: dark;
+    }
+    
+    canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+    
+    #h {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: calc(14px + env(safe-area-inset-bottom, 0px));
+      text-align: center;
+      font: 13px system-ui, sans-serif;
+      color: #9fb3d9;
+      opacity: 0;
+      transition: opacity 1s;
+      pointer-events: none;
+    }
+    
+    #ty {
+      position: fixed;
+      left: 0;
+      right: 0;
+      top: calc(13% + 52px);
+      box-sizing: border-box;
+      max-width: 600px;
+      margin: 0 auto;
+      padding: 0 8%;
+      text-align: center;
+      font: italic 400 clamp(14px, 4.2vw, 20px) / 1.6 Georgia, serif;
+      color: #fff3c8;
+      text-shadow: 0 0 8px rgba(255, 201, 77, .55);
+      pointer-events: none;
+      z-index: 2;
+    }
+    
+    @keyframes bl {
+      50% { opacity: 0; }
+    }
+    
+    #ty i {
+      display: inline-block;
+      width: 0;
+      height: 1em;
+      border-left: 2px solid #ffe9a8;
+      vertical-align: text-bottom;
+      animation: bl 1s steps(1) infinite;
+    }
+    
+    #s {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background: rgba(5, 11, 31, .94);
+      color: #ffe9a8;
+      font: 600 22px / 1.7 Georgia, serif;
+      cursor: pointer;
+      z-index: 5;
+    }
+    
+    #s small {
+      font: 14px system-ui, sans-serif;
+      color: #9fb3d9;
+    }
+    
+    #m {
+      position: fixed;
+      top: calc(12px + env(safe-area-inset-top, 0px));
+      right: 14px;
+      z-index: 4;
+      display: none;
+      background: rgba(255, 255, 255, .12);
+      border: 0;
+      border-radius: 20px;
+      font-size: 20px;
+      padding: 6px 10px;
+      color: #fff;
+      cursor: pointer;
+    }
+  </style>
+</head>
+
+<body>
+  <!-- AUDIO CUSTOM (tanpa loop) -->
+  <audio id="bgMusic" src="lagu-natal.mp3" preload="auto"></audio>
+
+  <canvas id="c"></canvas>
+  <div id="h">Ketuk layar untuk memutar ulang</div>
+  <div id="ty"></div>
+  <button id="m" aria-label="Suara">🔊</button>
+  
+  <div id="s">
+    <div>
+      🎄<br>
+      Ada ucapan Natal untukmu<br>
+      <small>Ketuk untuk membuka (nyalakan suara)</small>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // INISIALISASI VARIABEL
+    // ==========================================
+    const cv = document.getElementById('c');
+    const ctx = cv.getContext('2d');
+    const hint = document.getElementById('h');
+    const mb = document.getElementById('m');
+    
+    const N = 2400, M = 1600;
+    const R = Math.random;
+    let W, H, S, ox, oy, TW, ts, ty0, stage = -1, timers = [], rockets = [];
+
+    // ==========================================
+    // FUNGSI HELPER MENGGAMBAR
+    // ==========================================
+    function ell(x, cx, cy, rx, ry, col, rot) {
+      x.fillStyle = col;
+      x.beginPath();
+      x.ellipse(cx, cy, rx, ry, rot || 0, 0, 7);
+      x.fill();
+    }
+
+    function sample(x, w, h, step) {
+      const d = x.getImageData(0, 0, w, h).data, a = [];
+      for (let y = 0; y < h; y += step) {
+        for (let X = 0; X < w; X += step) {
+          const i = (y * w + X) * 4;
+          if (d[i + 3] > 140) a.push({ u: X / w, v: y / h, r: d[i], g: d[i + 1], b: d[i + 2] });
+        }
+      }
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = (R() * (i + 1)) | 0;
+        [a[i], a[j]] = [a[j], a[i]];
+      }
+      return a;
+    }
+
+    const pick = (a, n) => Array.from({ length: n }, (_, i) => a[i % a.length]);
+
+    const tri = (x, cx, t, b, hw, col) => {
+      x.fillStyle = col;
+      x.beginPath();
+      x.moveTo(cx, t);
+      x.lineTo(cx + hw, b);
+      x.lineTo(cx - hw, b);
+      x.fill();
+    };
+
+    const gift = (x, a, b, w, h, c1, c2) => {
+      x.fillStyle = c1;
+      x.fillRect(a, b, w, h);
+      x.fillStyle = c2;
+      x.fillRect(a + w / 2 - 3, b, 6, h);
+      x.fillRect(a, b + h / 2 - 3, w, 6);
+      ell(x, a + w / 2 - 6, b - 3, 7, 5, c2, -.4);
+      ell(x, a + w / 2 + 6, b - 3, 7, 5, c2, .4);
+    };
+
+    // ==========================================
+    // POHON NATAL + KADO
+    // ==========================================
+    const tree = (() => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 300;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.fillStyle = '#8b5a2b';
+      x.fillRect(138, 235, 24, 25);
+      tri(x, 150, 120, 235, 90, '#138f42');
+      tri(x, 150, 80, 175, 70, '#19a84e');
+      tri(x, 150, 45, 115, 50, '#22c55e');
+      x.fillStyle = '#ffe14d';
+      x.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 7 : 17;
+        x.lineTo(150 + r * Math.cos(a), 32 + r * Math.sin(a));
+      }
+      x.fill();
+      for (const [a, b, c] of [[150, 95, '#ff4d6d'], [130, 150, '#ffd60a'], [172, 140, '#4cc9f0'], [110, 210, '#ff4d6d'], [150, 190, '#ffd60a'], [195, 215, '#4cc9f0'], [125, 115, '#4cc9f0']]) {
+        ell(x, a, b, 6, 6, c);
+      }
+      gift(x, 30, 250, 50, 40, '#e63946', '#ffd60a');
+      gift(x, 90, 262, 36, 28, '#4895ef', '#fff');
+      gift(x, 172, 258, 40, 32, '#ffd60a', '#e63946');
+      gift(x, 218, 246, 48, 44, '#9b5de5', '#fff');
+      return pick(sample(x, 300, 300, 3), N);
+    })();
+
+    // ==========================================
+    // TEKS "Merry Christmas"
+    // ==========================================
+    const text = (() => {
+      const c = document.createElement('canvas');
+      c.width = 800; c.height = 160;
+      const x = c.getContext('2d', { willReadFrequently: true });
+      x.font = 'italic 700 100px Georgia, serif';
+      const m = x.measureText('Merry Christmas').width;
+      x.font = 'italic 700 ' + (100 * 700 / m) + 'px Georgia, serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.fillStyle = '#fff3c2';
+      const g = x.createLinearGradient(0, 0, 800, 0);
+      g.addColorStop(0, '#fff4c2'); g.addColorStop(1, '#ffc94d');
+      x.fillStyle = g;
+      x.fillText('Merry Christmas', 400, 82);
+      return pick(sample(x, 800, 160, 2), M);
+    })();
+
+    // ==========================================
+    // INISIALISASI PARTIKEL & SALJU
+    // ==========================================
+    const mkp = g => ({
+      x: 0, y: 0, vx: 0, vy: 0, fw: false,
+      tx: 0, ty: 0, r: 255, g: 255, b: 255,
+      tr: 255, tg: 255, tb: 255, a: 0, ta: 0,
+      ph: R() * 6.28, st: 0, sz: .9 + R() * .8, grp: g
+    });
+    
+    const A = Array.from({ length: N }, () => mkp(0));
+    const B = Array.from({ length: M }, () => mkp(1));
+    const snow = Array.from({ length: 110 }, () => ({
+      x: R(), y: R(), r: .6 + R() * 2, v: .02 + R() * .05, ph: R() * 6.28
+    }));
+
+    // ==========================================
+    // KEMBANG API
+    // ==========================================
+    const BURST = [[.22, .3], [.78, .26], [.5, .16], [.3, .5], [.7, .48], [.5, .34]];
+    const PAL = [
+      [[255, 77, 109], [255, 214, 10]],
+      [[76, 201, 240], [255, 255, 255]],
+      [[255, 214, 10], [255, 159, 28]],
+      [[155, 93, 229], [247, 37, 133]],
+      [[46, 196, 182], [255, 225, 77]],
+      [[255, 77, 109], [76, 201, 240]]
+    ];
+
+    function explode(k) {
+      const cx = BURST[k][0] * W, cy = BURST[k][1] * H, pal = PAL[k], sp = Math.min(W, H) * .32;
+      for (let j = 0; j < 400; j++) {
+        const p = A[k * 400 + j], ang = R() * 6.283, v = (.6 + R() * .4) * sp, c = pal[j % 2];
+        p.x = cx; p.y = cy;
+        p.vx = Math.cos(ang) * v * 3.6;
+        p.vy = Math.sin(ang) * v * 3.6;
+        p.r = c[0]; p.g = c[1]; p.b = c[2];
+        p.fw = true; p.a = 1; p.ta = 1;
+      }
+    }
+
+    // ==========================================
+    // FUNGSI LAYOUT & ANIMASI
+    // ==========================================
+    function layout() {
+      const d = Math.min(devicePixelRatio || 1, 2);
+      W = innerWidth; H = innerHeight;
+      cv.width = W * d; cv.height = H * d;
+      ctx.setTransform(d, 0, 0, d, 0, 0);
+      S = Math.min(W * .92, H * .58);
+      ox = W / 2 - S / 2; oy = H * .57 - S / 2;
+      TW = Math.min(W * .9, 560); ts = TW / 800; ty0 = H * .13;
+    }
+
+    function assign(i, st) {
+      const now = performance.now();
+      A.forEach((p, k) => {
+        const s = tree[k];
+        p.fw = false;
+        p.tx = ox + s.u * S; p.ty = oy + s.v * S;
+        p.tr = s.r; p.tg = s.g; p.tb = s.b; p.ta = 1;
+        p.st = st ? now + R() * 800 : 0;
+      });
+      B.forEach((p, k) => {
+        if (i >= 1) {
+          const s = text[k];
+          p.tx = W / 2 - TW / 2 + s.u * TW;
+          p.ty = ty0 + (s.v * 160 - 80) * ts;
+          p.tr = s.r; p.tg = s.g; p.tb = s.b; p.ta = 1;
+          p.st = st ? now + R() * 800 : 0;
+        } else {
+          p.ta = 0;
+        }
+      });
+    }
+
+    function play() {
+      timers.forEach(clearTimeout); timers = [];
+      rockets = []; stage = -1;
+      hint.style.opacity = 0; typeIt(false);
+      A.concat(B).forEach(p => { p.fw = false; p.ta = 0; });
+      
+      // Luncurkan 6 kembang api dengan jeda
+      for (let k = 0; k < 6; k++) {
+        timers.push(setTimeout(() => {
+          rockets.push({
+            k, x: BURST[k][0] * W, y0: H, y1: BURST[k][1] * H,
+            t0: performance.now(), dur: 900
+          });
+        }, 300 + k * 450));
+      }
+      
+      // Bentuk pohon Natal setelah kembang api selesai
+      timers.push(setTimeout(() => { stage = 0; assign(0, true); }, 5250));
+      
+      // Bentuk teks "Merry Christmas" dan mulai ketik ucapan
+      timers.push(setTimeout(() => {
+        stage = 1; assign(1, true);
+        timers.push(setTimeout(() => typeIt(true), 2600));
+      }, 9550));
+      
+      // Tampilkan hint replay
+      timers.push(setTimeout(() => hint.style.opacity = 1, 17500));
+    }
+
+    addEventListener('resize', () => {
+      layout();
+      if (stage >= 0) assign(stage, false);
+    });
+
+    addEventListener('click', () => {
+      if (stage === 1 && hint.style.opacity == 1) play();
+    });
+
+    // ==========================================
+    // EFEK KETIK TEKS UCAPAN
+    // ==========================================
+    const MSG = 'Semoga terang Natal menenangkan hatimu dan membawa kabar baik di hari-hari ke depan.';
+    const tyEl = document.getElementById('ty');
+    let tyT;
+
+    function typeRender(n, c) {
+      tyEl.innerHTML = MSG.slice(0, n) + (c ? '<i></i>' : '') + '<span style="opacity:0">' + MSG.slice(n) + '</span>';
+    }
+
+    function typeIt(on) {
+      clearInterval(tyT);
+      tyEl.innerHTML = '';
+      if (!on) return;
+      let n = 0;
+      typeRender(0, true);
+      tyT = setInterval(() => {
+        n++;
+        if (n >= MSG.length) {
+          clearInterval(tyT);
+          typeRender(n, false);
+        } else {
+          typeRender(n, true);
+        }
+      }, 55);
+    }
+
+    // ==========================================
+    // LOOP ANIMASI UTAMA
+    // ==========================================
+    let last = performance.now();
+    function frame(now) {
+      const dt = Math.min(.05, (now - last) / 1000);
+      last = now;
+      const t = now / 1000, k = 1 - Math.exp(-dt * 1.5), ka = 1 - Math.exp(-dt * 3);
+      
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, W, H);
+      
+      // Gambar Salju
+      for (const f of snow) {
+        f.y += f.v * dt;
+        f.x += Math.sin(t + f.ph) * .01 * dt;
+        if (f.y > 1.02) { f.y = -.02; f.x = R(); }
+        ctx.globalAlpha = .55 + .4 * Math.sin(t * 2 + f.ph);
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(f.x * W, f.y * H, f.r, 0, 7);
+        ctx.fill();
+      }
+      
+      // Gambar Roket Kembang Api
+      ctx.globalCompositeOperation = 'lighter';
+      for (let i = rockets.length - 1; i >= 0; i--) {
+        const r = rockets[i], u = (now - r.t0) / r.dur;
+        if (u >= 1) {
+          explode(r.k);
+          rockets.splice(i, 1);
+          continue;
+        }
+        const y = r.y0 + (r.y1 - r.y0) * (1 - (1 - u) * (1 - u));
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = 'rgba(255, 225, 160, .8)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(r.x, y + 34);
+        ctx.lineTo(r.x, y);
+        ctx.stroke();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(r.x, y, 2.5, 0, 7);
+        ctx.fill();
+      }
+      
+      // Gambar Partikel (Kembang Api + Pohon + Teks)
+      const sc = Math.max(.8, S / 330);
+      for (const p of A.concat(B)) {
+        if (p.fw) {
+          // Fisika kembang api: perlambatan + gravitasi
+          const d = Math.exp(-dt * 1.2);
+          p.vx *= d;
+          p.vy = p.vy * d + 70 * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+        } else if (now >= p.st) {
+          // Gerakan menuju target (pohon/teks)
+          p.x += (p.tx - p.x) * k;
+          p.y += (p.ty - p.y) * k;
+          p.r += (p.tr - p.r) * k;
+          p.g += (p.tg - p.g) * k;
+          p.b += (p.tb - p.b) * k;
+        }
+        p.a += (p.ta - p.a) * ka;
+        if (p.a < .01) continue;
+        
+        const tw = .6 + .4 * Math.sin(t * (p.fw ? 9 : 2.5) + p.ph);
+        const x = p.x + (p.fw ? 0 : Math.sin(t * 1.5 + p.ph) * .7);
+        const y = p.y + (p.fw ? 0 : Math.cos(t * 1.3 + p.ph) * .7);
+        const z = p.sz * sc * (p.grp ? 1.2 : 1);
+        
+        ctx.fillStyle = 'rgb(' + (p.r | 0) + ',' + (p.g | 0) + ',' + (p.b | 0) + ')';
+        ctx.globalAlpha = p.a * .14;
+        ctx.beginPath(); ctx.arc(x, y, z * 3.2, 0, 7); ctx.fill();
+        ctx.globalAlpha = p.a * tw;
+        ctx.beginPath(); ctx.arc(x, y, z, 0, 7); ctx.fill();
+      }
+      requestAnimationFrame(frame);
+    }
+
+    // ==========================================
+    // AUDIO CUSTOM (lagu-natal.mp3, mulai detik ke-50, tanpa loop)
+    // ==========================================
+    const bgMusic = document.getElementById('bgMusic');
+    let isMuted = false;
+    const START_TIME = 50; // Detik mulai putar
+
+    // Fungsi tombol mute/unmute
+    mb.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      isMuted = !isMuted;
+      bgMusic.muted = isMuted;
+      mb.textContent = isMuted ? '🔇' : '🔊';
+    });
+
+    // Saat layar pembuka diklik, putar musik dari detik ke-50 dan mulai animasi
+    document.getElementById('s').addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      
+      const seekAndPlay = () => {
+        bgMusic.currentTime = START_TIME;
+        bgMusic.play().catch(error => {
+          console.log("Autoplay dicegah oleh browser:", error);
+        });
+      };
+      
+      // Pastikan metadata audio sudah dimuat sebelum seek
+      if (bgMusic.readyState >= 1) {
+        seekAndPlay();
+      } else {
+        bgMusic.addEventListener('loadedmetadata', seekAndPlay, { once: true });
+        bgMusic.load();
+      }
+      
+      // Sembunyikan layar pembuka, tampilkan tombol mute
+      ev.currentTarget.style.display = 'none';
+      mb.style.display = 'block';
+      
+      // Mulai animasi partikel
+      play();
+    });
+    // ==========================================
+
+    // --- Mulai ---
+    layout();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
